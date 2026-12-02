@@ -19,7 +19,7 @@ Copie `.env.example` en `.env` :
 |---|---|
 | `APP_NAME` | Nom affiché dans les logs et sur `/health` |
 | `APP_MESSAGE` | Message renvoyé par `/health` (utilisé par le test) |
-| `CORS_ORIGINS` | Origines autorisées, séparées par des virgules. En dev : `http://localhost:5173` |
+| `CORS_ORIGINS` | Dev uniquement : origines autorisées, séparées par des virgules (`http://localhost:5173`). Absente = CORS désactivé (production) |
 | `PORT` | Port d'écoute (3000 par défaut) |
 | `DATABASE_URL` / `TEST_DATABASE_URL` | Hérités du template Prisma, non utilisés pour l'instant |
 

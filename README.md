@@ -63,6 +63,16 @@ cd ../server && npm start    # sert l'API ET la page sur http://<ip>:3000
 
 La page est alors accessible depuis n'importe quel appareil du réseau local : `http://<ip-du-serveur>:3000`.
 
+## Docker
+
+```bash
+docker compose up -d --build   # construit l'image et lance le conteneur
+docker compose logs -f         # suivre les logs
+docker compose down            # arrêter
+```
+
+La page et l'API sont alors sur `http://<ip-de-la-machine>:3000`. Les questions (`server/src/data/questions.json`) sont montées en volume : modifie le fichier puis `docker compose restart`.
+
 ## Routes du serveur
 
 | Route | Appelée par | Rôle |
@@ -116,6 +126,7 @@ binary_sensor:
 - [x] Bouton ESP32 → serveur
 - [x] Affichage temps réel (SSE) façon ticket
 - [x] Page servie par Express (un seul serveur)
-- [ ] Déploiement (Docker sur Unraid, ou Raspberry Pi)
+- [x] Dockerfile + docker-compose
+- [ ] Déploiement sur Unraid (ou Raspberry Pi)
 - [ ] Impression sur imprimante thermique réseau (ESC/POS, port 9100)
 - [ ] Catégories de questions (plusieurs boutons du clavier 4×4)

@@ -13,7 +13,11 @@ const __dirname = path.dirname(__filename);
 export const app = express()
 
 
-app.use(cors({origin: process.env.CORS_ORIGINS.split(',')}))
+// CORS seulement en dev (page Vite sur :5173, API sur :3000).
+// En production, Express sert la page lui-même : même origine, pas besoin de CORS.
+if (process.env.CORS_ORIGINS) {
+    app.use(cors({ origin: process.env.CORS_ORIGINS.split(',') }))
+}
 app.use(express.json())
 
 // Routes

@@ -1,0 +1,15 @@
+services:
+  onequestion:
+    build: .
+    container_name: onequestion
+    ports:
+      - "3000:3000"          # port de la machine : port du conteneur
+    environment:
+      APP_NAME: "One Button One Question"
+      APP_MESSAGE: "Hello"
+      PORT: 3000
+    volumes:
+      # les questions restent modifiables sans reconstruire l'image
+      # (redémarrer le conteneur après modification)
+      - ./server/src/data:/app/server/src/data:ro
+    restart: unless-stopped  # redémarre tout seul après un plantage ou un reboot
