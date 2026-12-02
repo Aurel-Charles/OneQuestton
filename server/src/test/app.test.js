@@ -6,7 +6,7 @@ import { app } from "../app";
 
 describe("Server is runing", ()=> {
     test("index route works", async () => {
-        const res = await request(app).get("/")    
+        const res = await request(app).get("/health")    
         expect(res.status).toBe(200)
         expect(res.body.message).toEqual(process.env.APP_MESSAGE)
         expect(res.headers["content-type"]).toMatch((/json/))

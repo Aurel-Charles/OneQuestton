@@ -1,6 +1,14 @@
 import "dotenv/config";
 import express from 'express'
 import cors from "cors";
+import { pressRouter } from "./routes/pressRouter.js";
+import { questionRouter } from "./routes/questionRouter.js";
+import { eventsRouter } from "./routes/eventsRouter.js";
+import path from "path"
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 export const app = express()
 
@@ -11,9 +19,15 @@ app.use(express.json())
 // Routes
 
 
-app.get('/', (req,res)=> {
+app.get('/health', (req,res)=> {
     res.json({App: process.env.APP_NAME, message : process.env.APP_MESSAGE})
 })
+
+app.use('/press', pressRouter)
+app.use('/question', questionRouter)
+app.use('/events', eventsRouter)
+
+app.use(express.static(path.join(__dirname, '../../client/dist')));
 
 app.use((req, res) => {
     res.status(404).json({ error: "Route not found" });

@@ -1,3 +1,26 @@
+@import "tailwindcss";
+
+/* --- Thème du ticket --- */
+@theme {
+  --font-ticket: "Courier New", ui-monospace, monospace;
+
+  /* animation "le ticket sort de l'imprimante" */
+  --animate-print: print 0.7s ease-out;
+  @keyframes print {
+    from {
+      transform: translateY(-100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+}
+
+/* bord inférieur en dents de scie, comme un ticket déchiré */
+@utility ticket-torn {
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%;
+}
+
 /* 1. Use a more-intuitive box-sizing model */
 *, *::before, *::after {
   box-sizing: border-box;
