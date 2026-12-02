@@ -1,117 +1,121 @@
-# Full-Stack Template: React + Express + Prisma
+# One Button One Question
 
-Starter template with a React front end and an Express REST API in a single repository.
+Un bouton pour animer les soirées : on appuie, une question tombe au hasard et s'affiche à l'écran comme un ticket de caisse qui sort d'une imprimante. Prochaine étape : l'imprimer pour de vrai sur une imprimante thermique.
 
-## Stack
-
-| Folder | Tech |
-|---|---|
-| `client/` | React, Vite, Vitest, Testing Library, ESLint |
-| `server/` | Express 5, Prisma 7 (PostgreSQL), CORS, Vitest, SuperTest |
-
-## Project structure
+## Comment ça marche
 
 ```
-.
-├── client/
-│   ├── public/
-│   ├── src/
-│   │   ├── assets/
-│   │   ├── test/
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── setupTests.js
-│   ├── .env.example
-│   └── vite.config.js
-└── server/
-    ├── prisma/
-    │   └── schema.prisma
-    ├── src/
-    │   ├── controllers/
-    │   ├── db/
-    │   │   └── prisma.js
-    │   ├── middlewares/
-    │   ├── routes/
-    │   ├── test/
-    │   ├── app.js
-    │   └── server.js
-    ├── .env.example
-    └── prisma7.config.ts
+Bouton ──▶ ESP32-C3 ──Wi-Fi──▶ GET /press ──▶ Serveur Express
+                                                 │ tire une question au hasard
+                                                 │ et la diffuse en temps réel (SSE)
+                                                 ▼
+                                Page React ◀── /events ──  "un ticket s'imprime"
 ```
 
-`app.js` builds and exports the Express app; `server.js` only starts it. This split lets SuperTest import the app without opening a port.
+1. **ESP32-C3 Super Mini (ESPHome)** : à l'appui sur le bouton, il appelle `GET /press` sur le serveur.
+2. **Serveur (`server/`)** : Express tire une question dans `questions.json`, la garde comme question en cours et la pousse à toutes les pages ouvertes grâce aux Server-Sent Events.
+3. **Client (`client/`)** : une page React qui écoute `/events` et affiche chaque nouvelle question avec une animation de ticket.
 
-## Getting started
+En production, c'est Express qui sert aussi la page React compilée : **un seul serveur, un seul port**.
 
-### 1. Environment variables
+## Structure
 
-Copy each example file and fill in the values:
+| Dossier | Contenu | Détails |
+|---|---|---|
+| `server/` | API Express 5 + SSE | [server/README.md](server/README.md) |
+| `client/` | Page React + Vite + Tailwind CSS 4 | [client/README.md](client/README.md) |
+
+Le firmware de l'ESP32 est géré dans ESPHome Device Builder (voir [ESP32](#esp32-esphome) plus bas).
+
+## Démarrage rapide
+
+### 1. Variables d'environnement
 
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 ```
 
-**server/.env**
+Remplis les valeurs (voir les README de `server/` et `client/`).
 
-| Variable | Description |
-|---|---|
-| `APP_NAME` | Name shown in the server log and on the `/` route |
-| `APP_MESSAGE` | Message returned by the `/` route |
-| `DATABASE_URL` | PostgreSQL connection string |
-| `TEST_DATABASE_URL` | Separate database used when `NODE_ENV=test` |
-| `CORS_ORIGINS` | Allowed front-end URLs, comma-separated, no spaces |
-| `PORT` | API port (defaults to `3000`) |
-
-**client/.env**
-
-| Variable | Description |
-|---|---|
-| `VITE_APP_TITLE` | Title shown in the app |
-| `VITE_API_URL` | Base URL of the API |
-
-Only variables prefixed with `VITE_` are exposed to the client, and they end up in the browser bundle: never put secrets in `client/.env`.
-
-### 2. Install
+### 2. Installation
 
 ```bash
 cd server && npm install
 cd ../client && npm install
 ```
 
-`npm install` in `server/` also runs `prisma generate` (via `postinstall`).
-
-### 3. Database
-
-Add your models to `server/prisma/schema.prisma`, then:
+### 3. Développement (deux terminaux)
 
 ```bash
-cd server
-npx prisma migrate dev --name init
+cd server && npm run dev   # API sur http://localhost:3000
+cd client && npm run dev   # page sur http://localhost:5173
 ```
 
-### 4. Run in development
+Pour simuler un appui sans l'ESP32 : ouvre `http://localhost:3000/press` dans un onglet.
 
-In two terminals:
+### 4. Production (un seul serveur)
 
 ```bash
-cd server && npm run dev   # http://localhost:3000
-cd client && npm run dev   # http://localhost:5173
+cd client && npm run build   # génère client/dist/ (lit .env.production)
+cd ../server && npm start    # sert l'API ET la page sur http://<ip>:3000
 ```
 
-## Scripts
+La page est alors accessible depuis n'importe quel appareil du réseau local : `http://<ip-du-serveur>:3000`.
 
-| Folder | Command | Description |
+## Routes du serveur
+
+| Route | Appelée par | Rôle |
 |---|---|---|
-| `server/` | `npm run dev` | Start the API with auto-reload (`node --watch`) |
-| `server/` | `npm start` | Start the API (production) |
-| `server/` | `npm test` | Run Vitest + SuperTest (uses `TEST_DATABASE_URL`) |
-| `client/` | `npm run dev` | Start the Vite dev server |
-| `client/` | `npm run build` | Build for production into `dist/` |
-| `client/` | `npm test` | Run Vitest + Testing Library |
-| `client/` | `npm run lint` | Run ESLint |
+| `GET /press` | l'ESP32 | Tire une nouvelle question et la diffuse aux pages connectées |
+| `GET /question` | la page, à l'ouverture | Renvoie la question en cours `{ question }` |
+| `GET /events` | la page | Connexion SSE ouverte : reçoit chaque nouvelle question |
+| `GET /health` | toi | Vérifie que le serveur tourne |
+| `GET /` | le navigateur | La page React compilée (`client/dist/`) |
 
-## Deployment
+## ESP32 (ESPHome)
 
-- **API (e.g. Render)**: build command `npm install`, start command `npm start`, root directory `server`. Set all `server/.env` variables in the dashboard, with `CORS_ORIGINS` pointing to the deployed front end.
-- **Front end (e.g. Netlify)**: base directory `client`, build command `npm run build`, publish directory `client/dist`. Set `VITE_API_URL` to the deployed API URL.
+- Carte : **ESP32-C3 Super Mini**
+- Bouton : entre **GPIO4** et **GND** (pull-up interne activé, pas de résistance à ajouter)
+- Évite les GPIO 2, 8, 9 (démarrage, LED, bouton BOOT) et 20, 21 (liaison série)
+
+Extrait de la configuration (le reste : `wifi`, `api`, `ota`… est généré par ESPHome ; les secrets restent dans ESPHome, pas dans ce dépôt) :
+
+```yaml
+substitutions:
+  server_url: "http://192.168.1.193:3000"   # IP de la machine qui fait tourner le serveur
+
+web_server:            # page de diagnostic sur http://onequestton.local
+  port: 80
+  version: 3
+
+http_request:
+  timeout: 3s
+
+binary_sensor:
+  - platform: gpio
+    name: question
+    id: question_button
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 30ms   # anti-rebond
+    on_press:
+      - http_request.get:
+          url: "${server_url}/press"
+```
+
+**Astuce de diagnostic :** si les logs ESPHome en USB (Web Serial) restent figés, utilise la page `http://onequestton.local` ou les logs « sans fil ».
+
+## Feuille de route
+
+- [x] Bouton ESP32 → serveur
+- [x] Affichage temps réel (SSE) façon ticket
+- [x] Page servie par Express (un seul serveur)
+- [ ] Déploiement (Docker sur Unraid, ou Raspberry Pi)
+- [ ] Impression sur imprimante thermique réseau (ESC/POS, port 9100)
+- [ ] Catégories de questions (plusieurs boutons du clavier 4×4)
