@@ -1,0 +1,21 @@
+# Pour le serveur (Unraid, Pi…) : utilise l'image publiée sur Docker Hub,
+# pas besoin du code source. Seul ce fichier suffit.
+#   docker compose -f docker-compose.prod.yml up -d
+# Mise à jour vers la dernière release :
+#   docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d
+services:
+  onequestion:
+    image: aurelfluffy/onequestton:latest
+    container_name: onequestion
+    ports:
+      - "3000:3000"
+    environment:
+      APP_NAME: "One Button One Question"
+      APP_MESSAGE: "Hello"
+      PORT: 3000
+    # Optionnel : utiliser ses propres questions au lieu de celles de l'image.
+    # Le dossier doit contenir un questions.json valide AVANT de décommenter,
+    # sinon le serveur ne trouve plus ses questions.
+    # volumes:
+    #   - ./data:/app/server/src/data:ro
+    restart: unless-stopped

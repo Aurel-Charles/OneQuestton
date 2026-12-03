@@ -73,6 +73,24 @@ docker compose down            # arrêter
 
 La page et l'API sont alors sur `http://<ip-de-la-machine>:3000`. Les questions (`server/src/data/questions.json`) sont montées en volume : modifie le fichier puis `docker compose restart`.
 
+### Publier une release (image Docker Hub)
+
+À chaque tag `v*`, GitHub Actions (`.github/workflows/dockerhub-publish.yml`) construit l'image pour `amd64` et `arm64` et la publie sur Docker Hub : `aurelfluffy/onequestton` (tags `latest`, `1.2.3`, `1.2`).
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Prérequis (une seule fois) : un secret `DOCKERHUB_TOKEN` dans le dépôt GitHub (Settings → Secrets and variables → Actions).
+
+Sur le serveur, `docker-compose.prod.yml` suffit (pas besoin du code) :
+
+```bash
+docker compose -f docker-compose.prod.yml up -d                                              # premier lancement
+docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compose.prod.yml up -d   # mise à jour
+```
+
 ## Routes du serveur
 
 | Route | Appelée par | Rôle |
@@ -127,6 +145,7 @@ binary_sensor:
 - [x] Affichage temps réel (SSE) façon ticket
 - [x] Page servie par Express (un seul serveur)
 - [x] Dockerfile + docker-compose
+- [x] Publication de l'image sur Docker Hub à chaque release
 - [ ] Déploiement sur Unraid (ou Raspberry Pi)
 - [ ] Impression sur imprimante thermique réseau (ESC/POS, port 9100)
 - [ ] Catégories de questions (plusieurs boutons du clavier 4×4)
