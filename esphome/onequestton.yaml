@@ -1,0 +1,264 @@
+# One Button One Question — firmware ESPHome (ESP32-C3 Super Mini)
+# Les secrets (Wi-Fi, clé API, mot de passe du hotspot) sont dans secrets.yaml d'ESPHome,
+# jamais dans ce dépôt. Voir secrets.example.yaml.
+
+substitutions:
+  server_url: "http://192.168.1.193:3000"   # IP:port de la machine qui fait tourner le serveur
+
+esphome:
+  name: onequestton
+  friendly_name: OneQuestton
+  on_boot:
+    priority: -100
+    then:
+      - script.execute: led_idle
+
+esp32:
+  variant: esp32c3
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret onequestton_api_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: OneQuestton Fallback Hotspot
+    password: !secret onequestton_ap_password
+  on_connect:
+    - script.execute: check_server     # vérifie le serveur dès que le Wi-Fi est là
+
+captive_portal:
+
+web_server:              # page de diagnostic sur http://onequestton.local
+  port: 80
+  version: 3
+
+http_request:
+  timeout: 3s
+
+# Variables qui gardent l'état entre deux actions
+globals:
+  - id: server_ok          # le serveur répond-il ?
+    type: bool
+    initial_value: "true"
+  - id: pressing           # un appui est-il en cours de traitement ?
+    type: bool
+    initial_value: "false"
+
+# Ruban SK6812 RGBW, 10 LED, DIN sur GPIO3
+light:
+  - platform: esp32_rmt_led_strip
+    id: led_ring
+    name: "Anneau LED"
+    pin: GPIO3
+    num_leds: 10
+    chipset: SK6812
+    is_rgbw: true
+    rgb_order: GRB
+    color_correct: [50%, 50%, 50%, 50%]   # luminosité limitée (alimentation USB)
+    restore_mode: ALWAYS_OFF
+    effects:
+      # Attente : arc-en-ciel qui respire
+      - addressable_lambda:
+          name: "Arc-en-ciel respirant"
+          update_interval: 40ms
+          lambda: |-
+            static uint8_t hue = 0;        // teinte de départ, tourne en continu
+            static float phase = 0.0f;     // position dans la respiration
+            hue += 1;                      // un tour de couleurs en ~10 s
+            phase += 0.05f;                // une respiration en ~5 s
+            if (phase > 6.2832f) phase -= 6.2832f;
+            float level = 0.15f + 0.85f * (0.5f + 0.5f * sinf(phase));  // entre 15 % et 100 %
+            uint8_t v = (uint8_t)(255.0f * level);
+            for (int i = 0; i < it.size(); i++) {
+              uint8_t h = hue + (i * 256 / it.size());   // chaque LED décalée sur la roue des couleurs
+              it[i] = ESPHSVColor(h, 255, v).to_rgb();
+            }
+      - addressable_scan:
+          name: "Balayage"
+          move_interval: 40ms
+          scan_width: 3
+      - strobe:
+          name: "Erreur"
+          colors:
+            - state: true
+              red: 100%
+              green: 0%
+              blue: 0%
+              white: 0%
+              duration: 150ms
+            - state: false
+              duration: 150ms
+
+script:
+  # Attente : arc-en-ciel si le serveur va bien, sinon rouge fixe
+  - id: led_idle
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: "return id(server_ok);"
+          then:
+            - light.turn_on:
+                id: led_ring
+                brightness: 100%
+                white: 0%
+                effect: "Arc-en-ciel respirant"
+          else:
+            - script.execute: server_down
+
+  # Envoi en cours : balayage bleu
+  - id: led_sending
+    mode: restart
+    then:
+      - script.stop: led_success
+      - script.stop: led_error
+      - light.turn_on:
+          id: led_ring
+          red: 0%
+          green: 30%
+          blue: 100%
+          white: 0%
+          brightness: 100%
+          effect: "Balayage"
+
+  # Succès : flash vert, puis attente
+  - id: led_success
+    mode: restart
+    then:
+      - light.turn_on:
+          id: led_ring
+          effect: none
+      - light.turn_on:
+          id: led_ring
+          red: 0%
+          green: 100%
+          blue: 0%
+          white: 0%
+          brightness: 100%
+          transition_length: 0s
+      - delay: 1.5s
+      - globals.set:
+          id: server_ok
+          value: "true"
+      - globals.set:
+          id: pressing
+          value: "false"
+      - script.execute: led_idle
+
+  # Échec à l'appui : clignotement rouge, puis rouge fixe
+  - id: led_error
+    mode: restart
+    then:
+      - light.turn_on:
+          id: led_ring
+          brightness: 100%
+          effect: "Erreur"
+      - delay: 2s
+      - globals.set:
+          id: pressing
+          value: "false"
+      - script.execute: server_down
+
+  # Serveur arrêté : rouge fixe
+  - id: server_down
+    mode: restart
+    then:
+      - globals.set:
+          id: server_ok
+          value: "false"
+      - light.turn_on:
+          id: led_ring
+          red: 100%
+          green: 0%
+          blue: 0%
+          white: 0%
+          brightness: 100%
+          effect: none
+
+  # Serveur revenu : retour à l'arc-en-ciel (seulement s'il était arrêté)
+  - id: server_up
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: "return !id(server_ok);"
+          then:
+            - globals.set:
+                id: server_ok
+                value: "true"
+            - script.execute: led_idle
+
+  # Vérification de l'état du serveur (GET /health)
+  - id: check_server
+    mode: single
+    then:
+      - if:
+          condition:
+            and:
+              - wifi.connected:
+              - lambda: "return !id(pressing);"   # pas pendant un appui
+          then:
+            - http_request.get:
+                url: "${server_url}/health"
+                on_response:
+                  - if:
+                      condition:
+                        lambda: "return response->status_code == 200;"
+                      then:
+                        - script.execute: server_up
+                      else:
+                        - script.execute: server_down
+                on_error:
+                  - script.execute: server_down
+
+interval:
+  - interval: 10s
+    then:
+      - script.execute: check_server
+
+# Bouton entre GPIO4 et GND (pull-up interne)
+binary_sensor:
+  - platform: gpio
+    name: question
+    id: question_button
+    pin:
+      number: GPIO4
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_on: 30ms   # anti-rebond
+    icon: "mdi:beaker-question"
+    on_press:
+      - globals.set:
+          id: pressing
+          value: "true"
+      - script.execute: led_sending
+      - delay: 1.2s        # le temps du balayage "impression"
+      - http_request.get:
+          url: "${server_url}/press"
+          on_response:
+            - logger.log:
+                format: "Serveur : réponse %d"
+                args: ["response->status_code"]
+            - if:
+                condition:
+                  lambda: "return response->status_code == 200;"
+                then:
+                  - script.execute: led_success
+                else:
+                  - script.execute: led_error
+          on_error:
+            - logger.log: "Serveur injoignable"
+            - script.execute: led_error

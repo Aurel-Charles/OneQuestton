@@ -103,41 +103,27 @@ docker compose -f docker-compose.prod.yml pull && docker compose -f docker-compo
 
 ## ESP32 (ESPHome)
 
+Firmware complet : [`esphome/onequestton.yaml`](esphome/onequestton.yaml) (les secrets restent dans le `secrets.yaml` d'ESPHome, voir [`esphome/secrets.example.yaml`](esphome/secrets.example.yaml)).
+
+**Matériel**
 - Carte : **ESP32-C3 Super Mini**
-- Bouton : entre **GPIO4** et **GND** (pull-up interne activé, pas de résistance à ajouter)
+- Bouton : entre **GPIO4** et **GND** (pull-up interne, pas de résistance)
+- Ruban **SK6812 RGBW**, 10 LED : `5V` → `5V`, `GND` → `G`, `DIN` → **GPIO3** (côté d'où partent les flèches)
 - Évite les GPIO 2, 8, 9 (démarrage, LED, bouton BOOT) et 20, 21 (liaison série)
 
-Extrait de la configuration (le reste : `wifi`, `api`, `ota`… est généré par ESPHome ; les secrets restent dans ESPHome, pas dans ce dépôt) :
+**Les LED**
 
-```yaml
-substitutions:
-  server_url: "http://192.168.1.193:3000"   # IP de la machine qui fait tourner le serveur
+| État | Animation |
+|---|---|
+| Attente (serveur OK) | arc-en-ciel qui respire |
+| Appui | balayage bleu (1,2 s, « impression ») |
+| Question reçue | flash vert, puis attente |
+| Échec à l'appui | clignotement rouge, puis rouge fixe |
+| Serveur arrêté | rouge fixe (vérifié toutes les 10 s via `/health`) |
 
-web_server:            # page de diagnostic sur http://onequestton.local
-  port: 80
-  version: 3
+**À adapter** : `server_url` en haut du YAML (IP:port de la machine qui fait tourner le serveur).
 
-http_request:
-  timeout: 3s
-
-binary_sensor:
-  - platform: gpio
-    name: question
-    id: question_button
-    pin:
-      number: GPIO4
-      mode:
-        input: true
-        pullup: true
-      inverted: true
-    filters:
-      - delayed_on: 30ms   # anti-rebond
-    on_press:
-      - http_request.get:
-          url: "${server_url}/press"
-```
-
-**Astuce de diagnostic :** si les logs ESPHome en USB (Web Serial) restent figés, utilise la page `http://onequestton.local` ou les logs « sans fil ».
+**Diagnostic** : si les logs ESPHome en USB (Web Serial) restent figés, utilise la page `http://onequestton.local` ou les logs « sans fil ». Ruban RGBW : si les couleurs se répètent en rouge / blanc / bleu, c'est que `is_rgbw: true` manque.
 
 ## Feuille de route
 
@@ -148,4 +134,5 @@ binary_sensor:
 - [x] Publication de l'image sur Docker Hub à chaque release
 - [ ] Déploiement sur Unraid (ou Raspberry Pi)
 - [ ] Impression sur imprimante thermique réseau (ESC/POS, port 9100)
+- [x] LED d'état (ruban RGBW)
 - [ ] Catégories de questions (plusieurs boutons du clavier 4×4)
