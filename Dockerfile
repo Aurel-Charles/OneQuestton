@@ -15,6 +15,8 @@ RUN npm run build
 # ---------- Étape 2 : l'image finale, juste le serveur ----------
 FROM node:22-alpine
 WORKDIR /app/server
+ENV APP_NAME="One Button One Question"
+ENV APP_MESSAGE="Let's have fun"
 ENV NODE_ENV=production
 
 COPY server/package*.json ./
